@@ -376,7 +376,7 @@ FORM handle_user_command  USING  i_ucomm TYPE salv_de_function.
             popup_type            = 'ICON_MESSAGE_ERROR'
           IMPORTING
             answer                = ans.
-        IF ans = 2.
+        IF ans <> '1'.
           RETURN.
         ENDIF.
       ENDIF.
