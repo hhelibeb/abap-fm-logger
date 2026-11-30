@@ -191,15 +191,16 @@ CLASS ZCL_AFL_UTILITIES IMPLEMENTATION.
         INTO TABLE @DATA(data_elements).
     ENDIF.
 
-    DATA: func      TYPE string,
-          ptab      TYPE abap_func_parmbind_tab,
-          ptab_line TYPE abap_func_parmbind,
-          etab      TYPE abap_func_excpbind_tab,
-          etab_line TYPE abap_func_excpbind.
+    DATA: func       TYPE string,
+          use_direct TYPE abap_bool,
+          ptab       TYPE abap_func_parmbind_tab,
+          ptab_line  TYPE abap_func_parmbind,
+          etab       TYPE abap_func_excpbind_tab,
+          etab_line  TYPE abap_func_excpbind.
 
     LOOP AT parameters_tab ASSIGNING FIELD-SYMBOL(<parameter>).
 
-      CLEAR ptab_line.
+      CLEAR: ptab_line, use_direct.
       ptab_line-name = <parameter>-parameter.
       ptab_line-kind = COND #( WHEN <parameter>-paramtype = 'E' THEN abap_func_importing
                                WHEN <parameter>-paramtype = 'I' THEN abap_func_exporting
@@ -255,14 +256,23 @@ CLASS ZCL_AFL_UTILITIES IMPLEMENTATION.
         ASSIGN data_ref->* TO FIELD-SYMBOL(<data_ref>).
       ENDIF.
 
+      " D/T/X/y use a different text format than the ABAP internal one -> let cl_json convert.
+      " Everything else is lossless via direct assignment.
       IF line_exists( data_elements[ domname = <parameter>-structure ] ).
         DATA(data_type) = cl_abap_typedescr=>describe_by_name( <parameter>-structure ).
-        IF data_type->type_kind = cl_abap_typedescr=>typekind_date.
-          <data_ref> = replace( val = <temp> sub = '-' with = '' occ = 0 ).
-        ELSE.
-          <data_ref> = <temp>.
-        ENDIF.
+        CASE data_type->type_kind.
+          WHEN cl_abap_typedescr=>typekind_date
+            OR cl_abap_typedescr=>typekind_time
+            OR cl_abap_typedescr=>typekind_hex
+            OR cl_abap_typedescr=>typekind_xstring.
+            use_direct = abap_false.
+          WHEN OTHERS.
+            use_direct = abap_true.
+        ENDCASE.
+      ENDIF.
 
+      IF use_direct = abap_true.
+        <data_ref> = <temp>.
       ELSE.
         DATA(json_temp) = zcl_afl_json=>serialize( data = <parameter_val> ).
         zcl_afl_json=>deserialize( EXPORTING json = json_temp CHANGING data = <data_ref> ).
